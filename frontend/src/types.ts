@@ -259,6 +259,7 @@ export interface DashboardStats {
   ai_analyses: number;
   recent_runs: Array<{
     firmware_filename?: string;
+    results?: Pick<TestResult, 'id'|'test_id'|'duration_ms'|'status'>[];
     errored?: number;
     duration_ms?: number;
     id: string;

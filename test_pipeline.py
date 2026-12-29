@@ -172,6 +172,10 @@ async def test_full_demo_api():
         assert demo_data["failed"] >= 1  # Successfully caught injected bugs
 
         run_id = demo_data["id"]
+        history = (await ac.get("/api/dashboard")).json()["recent_runs"]
+        timings = next(run for run in history if run["id"] == run_id)["results"]
+        assert [item["id"] for item in timings] == [r["id"] for r in demo_data["results"]]
+        assert all(item["duration_ms"] >= 0 and "trace" not in item for item in timings)
         # Check HTML report endpoint
         report_html_resp = await ac.get(f"/api/reports/{run_id}/html")
         assert report_html_resp.status_code == 200

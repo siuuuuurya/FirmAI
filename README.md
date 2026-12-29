@@ -11,7 +11,7 @@ FirmAI tests embedded control logic against simulated sensor readings. It extrac
 3. Choose **Test patched copy**. FirmAI creates a separate sketch, regenerates the checks and shows the new results. The original run remains in the dashboard.
 4. Open **Visual bench** to replay captured output or **Reports** to download an HTML audit or JSON results.
 
-The dashboard starts with four example runs. These are the expected results with the complete deterministic suites.
+The overview starts with four example runs. Select a bar in the duration chart to open a specific test. Filter the run list by status or search for a firmware name. Press Ctrl+K or ⌘K to jump to another view or run. These are the expected results with the complete deterministic suites.
 
 | Sketch | Passing checks | What the suite catches |
 | --- | ---: | --- |

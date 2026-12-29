@@ -42,6 +42,7 @@ from app.schemas.dto import (
     AnalysisOut,
     AnalyzeRequest,
     DashboardStats,
+    DashboardRun,
     DemoRunRequest,
     FailureAnalysisOut,
     FailureAnalyzeRequest,
@@ -214,9 +215,11 @@ async def get_dashboard(db: Session = Depends(get_db)):
     ai_analyses_count = db.execute(select(func.count(FailureAnalysis.id))).scalar() or 0
 
     recent_runs_res = db.execute(
-        select(TestRun).order_by(desc(TestRun.created_at)).limit(10)
+        select(TestRun).options(selectinload(TestRun.results).load_only(
+            TestResult.id, TestResult.test_id, TestResult.duration_ms, TestResult.status
+        )).order_by(desc(TestRun.created_at)).limit(10)
     )
-    recent_runs = [TestRunSummaryOut.model_validate(r) for r in recent_runs_res.scalars().all()]
+    recent_runs = [DashboardRun.model_validate(r) for r in recent_runs_res.scalars().all()]
 
     # Categories breakdown
     cat_res = db.execute(

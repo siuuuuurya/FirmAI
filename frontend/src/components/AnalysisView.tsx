@@ -48,71 +48,23 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({
 
   return (
     <div className="space-y-8 animate-fadeIn">
-      {/* Header Banner */}
-      <div className="glass-panel p-6 rounded-2xl border border-sky-500/20 bg-gradient-to-r from-sky-950/30 to-indigo-950/30 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30">
-              AST Model v{analysis.analyzer_version}
-            </span>
-            <span className="text-xs text-slate-400 font-mono">
-              Duration: {analysis.duration_ms}ms
-            </span>
-          </div>
-          <h2 className="text-xl font-bold text-white">
-            Extracted Machine Model for <span className="text-sky-400 font-mono">{firmware?.filename || 'firmware.ino'}</span>
-          </h2>
-          <p className="text-sm text-slate-300">{analysis.summary}</p>
-        </div>
-
-        <button
-          onClick={onProceedToTestGen}
-          className="flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-bold text-xs shadow-lg shadow-sky-500/25 transition-all self-start md:self-auto shrink-0"
-        >
-          <Sparkles className="w-4 h-4" />
-          Generate Test Suite
-          <ArrowRight className="w-4 h-4" />
-        </button>
+      <div className="view-title">
+        <div><h1>Code analysis</h1><p>{firmware?.filename} · Analyzer v{analysis.analyzer_version} · {analysis.duration_ms} ms</p></div>
+        <button className="primary" onClick={onProceedToTestGen}>Review scenarios <ArrowRight size={15}/></button>
       </div>
-
-      {/* Metrics Row */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="glass-panel p-4 rounded-xl border border-slate-800">
-          <div className="text-xs text-slate-400 font-semibold uppercase">Total Lines</div>
-          <div className="text-2xl font-bold font-mono text-slate-200 mt-1">
-            {analysis.metrics?.total_lines ?? 0}
-          </div>
-        </div>
-
-        <div className="glass-panel p-4 rounded-xl border border-slate-800">
-          <div className="text-xs text-slate-400 font-semibold uppercase">Cyclomatic Complexity</div>
-          <div className="text-2xl font-bold font-mono text-indigo-400 mt-1">
-            {analysis.metrics?.cyclomatic_complexity ?? 0}
-          </div>
-        </div>
-
-        <div className="glass-panel p-4 rounded-xl border border-slate-800">
-          <div className="text-xs text-slate-400 font-semibold uppercase">Branch Points</div>
-          <div className="text-2xl font-bold font-mono text-sky-400 mt-1">
-            {analysis.metrics?.branch_count ?? 0}
-          </div>
-        </div>
-
-        <div className="glass-panel p-4 rounded-xl border border-slate-800">
-          <div className="text-xs text-slate-400 font-semibold uppercase">Functions</div>
-          <div className="text-2xl font-bold font-mono text-emerald-400 mt-1">
-            {analysis.functions?.length ?? 0}
-          </div>
-        </div>
-      </div>
-
+      <dl className="report-counts panel">
+        <div><dt>Lines of code</dt><dd>{analysis.metrics?.code_lines ?? 0}</dd></div>
+        <div><dt>Complexity</dt><dd>{analysis.metrics?.cyclomatic_complexity ?? 0}</dd></div>
+        <div><dt>Branches</dt><dd>{analysis.metrics?.branch_count ?? 0}</dd></div>
+        <div><dt>Functions</dt><dd>{analysis.functions?.length ?? 0}</dd></div>
+      </dl>
       {/* Two Column Section: GPIO Signals & Recovered Thresholds */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* I/O Pin Map */}
         <div className="glass-panel p-6 rounded-2xl border border-slate-800 space-y-4">
           <h3 className="text-base font-bold text-white flex items-center gap-2">
             <Cpu className="w-4 h-4 text-sky-400" />
-            Recovered GPIO & Sensor Signal Map ({analysis.gpio_pins?.length || 0})
+            Inputs and outputs ({analysis.gpio_pins?.length || 0})
           </h3>
 
           <div className="space-y-2.5">
@@ -160,7 +112,7 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({
         <div className="glass-panel p-6 rounded-2xl border border-slate-800 space-y-4">
           <h3 className="text-base font-bold text-white flex items-center gap-2">
             <Sliders className="w-4 h-4 text-indigo-400" />
-            Comparison Thresholds & Boundaries ({analysis.thresholds?.length || 0})
+            Thresholds ({analysis.thresholds?.length || 0})
           </h3>
 
           <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
@@ -172,7 +124,7 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({
                 <div>
                   <div className="font-mono font-semibold text-slate-200">{th.expression}</div>
                   <div className="text-[10px] text-slate-500 mt-0.5">
-                    Source Line {th.line_number} • Target Value: {th.value}
+                    Line {th.line_number} • Target Value: {th.value}
                   </div>
                 </div>
                 <span className="px-2 py-1 rounded bg-indigo-500/10 text-indigo-300 font-mono font-bold text-[11px]">
@@ -190,7 +142,7 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({
         <div className="glass-panel p-6 rounded-2xl border border-slate-800 space-y-4">
           <h3 className="text-base font-bold text-white flex items-center gap-2">
             <Layers className="w-4 h-4 text-emerald-400" />
-            Finite State Machine (FSM)
+            State machine
           </h3>
 
           {analysis.states && analysis.states.length > 0 ? (
@@ -217,11 +169,11 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({
           )}
         </div>
 
-        {/* Static Risk Areas */}
+        {/* Potential issues */}
         <div className="glass-panel p-6 rounded-2xl border border-slate-800 space-y-4">
           <h3 className="text-base font-bold text-white flex items-center gap-2">
             <AlertOctagon className="w-4 h-4 text-rose-400" />
-            Static Risk Areas ({analysis.risk_areas?.length || 0})
+            Potential issues ({analysis.risk_areas?.length || 0})
           </h3>
 
           <div className="space-y-2">

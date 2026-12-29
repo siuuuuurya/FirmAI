@@ -202,129 +202,42 @@ export const FailureInsights: React.FC<FailureInsightsProps> = ({
 
   return (
     <div className="space-y-8 animate-fadeIn">
-      {/* Header Banner */}
-      <div className="glass-panel p-6 rounded-2xl border border-rose-500/20 bg-gradient-to-r from-rose-950/20 via-indigo-950/20 to-slate-900/40 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="space-y-2">
-          <div className="flex items-center gap-2">
-            <span className="px-3 py-1 rounded-full text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30 flex items-center gap-1.5">
-              <Bot className="w-3.5 h-3.5" />
-              Root-Cause Diagnostic Engine
-            </span>
-            <span className="font-mono text-xs text-slate-400">
-              {failedResults.length} defect(s) discovered in {currentRun.firmware_filename || 'firmware.ino'}
-            </span>
-          </div>
-
-          <h2 className="text-2xl font-extrabold text-white">
-            Failure analysis
-          </h2>
-          <p className="text-sm text-slate-300">
-            Review failed checks, suspect lines and suggested C++ patches.
-          </p>
-          <div className="flex flex-wrap gap-2 text-[11px] font-mono">
-            <span className={`px-2.5 py-1 rounded-full border ${geminiConnected ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/10 text-amber-300 border-amber-500/30'}`}>
-              {geminiConnected ? 'Debugger connected' : `Engine: ${providerLabel}`}
-            </span>
-          </div>
+      <div className="view-title">
+        <div><h1>Failure analysis</h1>
+          <p>{currentRun.firmware_filename} · {failedResults.length} flagged · {providerLabel}</p>
         </div>
-
-        <div className="flex flex-wrap gap-3 self-start md:self-auto">
+        <div className="actions">
+          <button className="secondary" onClick={onNavigateToReports}>View report</button>
           {onVerify && <button className="primary" disabled={isRunning} onClick={onVerify}>
             <Play size={14}/>{isRunning ? 'Verifying…' : 'Test patched copy'}
           </button>}
-          {missingAnalyses && (
-            <button
-              type="button"
-              onClick={onAnalyzeCurrentFailures}
-              disabled={isRunning}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-60 disabled:cursor-not-allowed text-white text-xs font-bold transition-all"
-            >
-              <Sparkles className="w-4 h-4" />
-              {isRunning ? 'Analyzing...' : 'Generate Diagnostics'}
-            </button>
-          )}
-          <button
-            onClick={onNavigateToReports}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition-all"
-          >
-            View Executive Report
-          </button>
+          {missingAnalyses && <button className="primary" onClick={onAnalyzeCurrentFailures} disabled={isRunning}>Generate diagnostics</button>}
         </div>
       </div>
-
       {/* Failure Cards List */}
       {failedResults.length > 0 ? (
         <div className="space-y-6">
           {failedResults.map(result => {
             const fa = result.failure_analysis;
-            const sevColor =
-              fa?.severity === 'critical'
-                ? 'bg-rose-500 text-white'
-                : fa?.severity === 'high'
-                ? 'bg-orange-500 text-white'
-                : 'bg-amber-500 text-black';
-
             return (
-              <div
-                key={result.id}
-                className="glass-panel p-6 rounded-2xl border border-slate-800 space-y-5"
-              >
-                {/* Header */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-800">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono font-bold text-sm text-rose-400">{result.test_id}</span>
-                      <span className={`px-2.5 py-0.5 rounded text-[10px] font-extrabold uppercase ${sevColor}`}>
-                        {fa?.severity || 'HIGH'} SEVERITY
-                      </span>
-                      <span className="px-2 py-0.5 rounded text-[11px] font-mono bg-slate-800 text-slate-300">
-                        Category: {fa?.category || result.category}
-                      </span>
-                    </div>
-                    <h3 className="text-base font-bold text-white mt-1">{result.name}</h3>
-                  </div>
-
-                  <div className="flex items-center gap-2 text-xs text-slate-400 font-mono">
-                    <span>Confidence: {fa ? `${Math.round(fa.confidence * 100)}%` : '85%'}</span>
-                    <span>•</span>
-                    <span>Engine: {fa?.engine || 'heuristic'}</span>
-                  </div>
+              <article key={result.id} className="diagnosis panel">
+                <div className="case-title"><span className="FAIL">{result.test_id}</span> / {fa?.category || result.category}
+                  {fa && <span> · {fa.severity} severity · {Math.round(fa.confidence*100)}% confidence</span>}
                 </div>
-
-                {/* Root Cause & Explanation */}
-                <div className="space-y-3 text-xs">
-                  <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-200">
-                    <span className="font-bold text-white">Root Cause: </span>
-                    {fa?.root_cause || result.error_message || 'Assertion constraint failure observed in simulation.'}
-                  </div>
-
-                  {fa?.explanation && (
-                    <div className="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800 text-slate-300 leading-relaxed">
-                      <span className="font-bold text-slate-100">Hardware Impact Explanation: </span>
-                      {fa.explanation}
-                    </div>
-                  )}
-
-                  {/* Observational Evidence */}
-                  {fa?.evidence && fa.evidence.length > 0 && (
-                    <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
-                      <span className="font-bold text-slate-300 uppercase text-[11px]">Observational Evidence:</span>
-                      <ul className="list-disc list-inside space-y-1 text-slate-400 font-mono text-[11px]">
-                        {fa.evidence.map((ev, idx) => (
-                          <li key={idx}>{ev}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </div>
-
+                <h2>{result.name}</h2>
+                <p>{fa?.root_cause || result.error_message || 'Assertion failed.'}</p>
+                {fa && <details>
+                  <summary>Evidence and explanation</summary>
+                  <p>{fa.explanation}</p>
+                  {fa.evidence.map((item,i)=><p key={i}>{item}</p>)}
+                </details>}
                 {/* Code Diff Box */}
                 {fa?.fix_diff ? (
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
                         <FileCode className="w-3.5 h-3.5 text-sky-400" />
-                        Proposed Patch (Unified Diff)
+                        Proposed patch
                       </h4>
                       <button
                         onClick={() => handleCopy(fa.fix_diff, result.id)}
@@ -338,16 +251,16 @@ export const FailureInsights: React.FC<FailureInsightsProps> = ({
                         ) : (
                           <>
                             <Copy className="w-3.5 h-3.5" />
-                            Copy Patch
+                            Copy patch
                           </>
                         )}
                       </button>
                     </div>
 
-                    <div className="rounded-xl bg-slate-950 border border-slate-800 font-mono text-xs overflow-x-auto p-4 space-y-0.5">
+                    <div className="patch">
                       {fa.fix_diff.split('\n').map((line, lIdx) => {
-                        const isAdd = line.startsWith('+');
-                        const isDel = line.startsWith('-');
+                        const isAdd = line.startsWith('+') && !line.startsWith('+++');
+                        const isDel = line.startsWith('-') && !line.startsWith('---');
                         const isInfo = line.startsWith('@');
 
                         return (
@@ -373,16 +286,16 @@ export const FailureInsights: React.FC<FailureInsightsProps> = ({
                     </pre>
                   </div>
                 ) : null}
-              </div>
+              </article>
             );
           })}
         </div>
       ) : (
         <div className="glass-panel p-16 rounded-2xl border border-emerald-500/20 text-center space-y-3">
           <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto" />
-          <h3 className="text-lg font-bold text-white">All Tests Passed — Zero Defects</h3>
+          <h3 className="text-lg font-bold text-white">All tests passed</h3>
           <p className="text-sm text-slate-400 max-w-md mx-auto">
-            The target firmware satisfied all synthesized boundary, safety, and functional constraints.
+            No failures were recorded in this suite.
           </p>
         </div>
       )}

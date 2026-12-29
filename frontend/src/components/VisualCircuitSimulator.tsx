@@ -419,33 +419,11 @@ export const VisualCircuitSimulator: React.FC<VisualCircuitSimulatorProps> = ({
 
   return (
     <div className="space-y-8 animate-fadeIn pb-12">
-      {/* Top Banner & Control Bar */}
-      <div className="glass-panel p-6 rounded-2xl border border-sky-500/20 bg-gradient-to-r from-sky-950/40 via-slate-900/60 to-indigo-950/30 flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30 flex items-center gap-1.5">
-              <Tv className="w-3.5 h-3.5 text-sky-400" />
-              Interactive Hardware Simulator
-            </span>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700">
-              Target MCU: ATmega328P @ 16 MHz
-            </span>
-            {simulatedHardware.defectAlert && (
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40 animate-pulse flex items-center gap-1">
-                <AlertTriangle className="w-3 h-3 text-rose-400" />
-                Defect Tripped
-              </span>
-            )}
-          </div>
-
-          <h2 className="text-2xl font-extrabold text-white tracking-tight">
-            Virtual Circuit Bench for <span className="text-sky-400 font-mono">{sketchInfo.filename}</span>
-          </h2>
-          <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
-            {mode === 'replay' ? 'Replay the final GPIO state and captured serial output for each test.' : 'Explore a simplified cooling fan model. Run the simulator to test the actual sketch.'}
-          </p>
+      <div className="view-title">
+        <div>
+          <h1>Visual bench</h1>
+          <p>{mode==='replay'?'Recorded GPIO states and serial output.':'Interactive cooling fan model.'}</p>
         </div>
-
         {/* Mode & Firmware Selectors */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
           {/* Mode Switcher */}
@@ -459,7 +437,7 @@ export const VisualCircuitSimulator: React.FC<VisualCircuitSimulatorProps> = ({
               }`}
             >
               <Sliders className="w-3.5 h-3.5" />
-              Live Playground
+              Playground
             </button>
             <button
               onClick={() => { setFirmwareVariant('active'); setMode('replay'); }}
@@ -471,7 +449,7 @@ export const VisualCircuitSimulator: React.FC<VisualCircuitSimulatorProps> = ({
               }`}
             >
               <Activity className="w-3.5 h-3.5" />
-              Test Suite Replay
+              Replay tests
             </button>
           </div>
 
@@ -480,7 +458,7 @@ export const VisualCircuitSimulator: React.FC<VisualCircuitSimulatorProps> = ({
             <select
               value={firmwareVariant}
               onChange={e => { setIsPlayingSuite(false); setMode('interactive'); setFirmwareVariant(e.target.value as typeof firmwareVariant); }}
-              className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-mono text-sky-300 focus:outline-none focus:border-sky-500"
+              className="px-3 py-2 max-w-[235px] rounded-xl bg-slate-900 border border-slate-700 text-xs font-mono text-sky-300 focus:outline-none focus:border-sky-500"
             >
               <option value="active">Active: {firmware?.filename || 'User Firmware'}</option>
               <option value="buggy_sample">fan_buggy.ino (Buggy Baseline)</option>
@@ -496,7 +474,7 @@ export const VisualCircuitSimulator: React.FC<VisualCircuitSimulatorProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                Synthesized Test Scenarios ({currentRun.results.length})
+                Scenarios ({currentRun.results.length})
               </span>
               <span className="font-mono text-xs text-sky-400">
                 • Current: {activeTestResult?.test_id} ({activeTestResult?.name})
@@ -513,7 +491,7 @@ export const VisualCircuitSimulator: React.FC<VisualCircuitSimulatorProps> = ({
                 }`}
               >
                 {isPlayingSuite ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                {isPlayingSuite ? 'Pause Auto-Play' : 'Auto-Play All Tests'}
+                {isPlayingSuite ? 'Pause' : 'Play all'}
               </button>
 
               <select

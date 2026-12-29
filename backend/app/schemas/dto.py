@@ -242,6 +242,17 @@ class ReportOut(BaseModel):
     json_url: str
 
 
+class TestTiming(ORMModel):
+    id: str
+    test_id: str
+    status: str
+    duration_ms: float
+
+
+class DashboardRun(TestRunSummaryOut):
+    results: list[TestTiming]
+
+
 class DashboardStats(BaseModel):
     firmware_count: int
     suite_count: int
@@ -254,7 +265,7 @@ class DashboardStats(BaseModel):
     overall_pass_rate: float
     open_failures: int
     ai_analyses: int
-    recent_runs: list[TestRunSummaryOut]
+    recent_runs: list[DashboardRun]
     pass_rate_trend: list[dict[str, Any]]
     category_breakdown: list[dict[str, Any]]
     severity_breakdown: list[dict[str, Any]]

@@ -1,4 +1,5 @@
-import '@fontsource-variable/manrope'; import '@fontsource/ibm-plex-mono/latin-500.css';
+import '@fontsource-variable/geist';
+import '@fontsource-variable/geist-mono';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from './App';

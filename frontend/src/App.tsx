@@ -1,14 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Activity,
-  AlertTriangle,
-  CheckCircle2,
-  Cpu,
-  FileCheck,
-  FileCode, Github, PanelLeft, ChevronRight, CircuitBoard, ScanSearch, ListChecks, Bug, BookOpen,
-  LayoutDashboard,
-  Menu,
-} from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Cpu } from 'lucide-react';
+import { WorkspaceHeader } from './components/WorkspaceHeader';
 import { api, hosted } from './api';
 import { AnalysisView } from './components/AnalysisView';
 import { Dashboard } from './components/Dashboard';
@@ -40,8 +32,7 @@ export const App: React.FC = () => {
   const [currentSuite, setCurrentSuite] = useState<TestSuite | null>(null);
   const [currentRun, setCurrentRun] = useState<TestRun | null>(null);
 
-  const [sidebarExpanded, setSidebarExpanded] = useState(true);
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [focusResult, setFocusResult] = useState<string>();
   const [isLoading, setIsLoading] = useState(false);
   const [isBooting, setIsBooting] = useState(true);
   const [demoLoading, setDemoLoading] = useState(false);
@@ -83,14 +74,7 @@ export const App: React.FC = () => {
   useEffect(() => { loadInitialData().finally(() => setIsBooting(false)); }, []);
   useEffect(() => {
     window.scrollTo(0, 0);
-    setMobileNavOpen(false);
   }, [activeTab]);
-  useEffect(() => {
-    const close = (e: KeyboardEvent) => { if (e.key === 'Escape') setMobileNavOpen(false); };
-    window.addEventListener('keydown', close);
-    return () => window.removeEventListener('keydown', close);
-  }, []);
-
   // Demo Runner Action
   const handleRunDemo = async (variant: 'buggy' | 'golden') => {
     setDemoLoading(true);
@@ -211,15 +195,7 @@ export const App: React.FC = () => {
     const fw = await api.uploadFirmwareText(payload);
     setFirmwares(prev => [fw, ...prev.filter(item => item.id !== fw.id)]);
     setSelectedFirmware(fw);
-    showToast(`Uploaded ${fw.filename}`);
-    return fw;
-  };
-
-  const handleUploadFile = async (file: File) => {
-    const fw = await api.uploadFirmwareFile(file);
-    setFirmwares(prev => [fw, ...prev.filter(item => item.id !== fw.id)]);
-    setSelectedFirmware(fw);
-    showToast(`Uploaded ${fw.filename}`);
+    setCurrentAnalysis(null); setCurrentRun(null); setCurrentSuite(null);
     return fw;
   };
 
@@ -296,7 +272,7 @@ export const App: React.FC = () => {
   };
 
   // Select Run from History
-  const handleSelectRun = async (runId: string) => {
+  const handleSelectRun = async (runId: string, resultId?: string) => {
     try {
       const run = await api.getTestRun(runId);
       const [fw, suite, analyses] = await Promise.all([
@@ -304,6 +280,7 @@ export const App: React.FC = () => {
       ]);
       setSelectedFirmware(fw);
       setCurrentSuite(suite);
+      setFocusResult(resultId);
       setCurrentAnalysis(analyses.find(a=>a.id===suite.analysis_id) || analyses[0] || null);
       setCurrentRun(run);
       setActiveTab('runner');
@@ -347,65 +324,23 @@ export const App: React.FC = () => {
     } finally { setIsLoading(false); }
   };
 
-  const defectCount = currentRun ? currentRun.failed + currentRun.errored : 0;
-
-  const navItems = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, group:'Workspace' },
-    { id: 'upload', label: 'Firmware', icon: FileCode },
-    { id: 'analysis', label: 'Code analysis', icon: ScanSearch, group:'Testing' },
-    { id: 'testgen', label: 'Test scenarios', icon: ListChecks },
-    { id: 'runner', label: 'Simulator', icon: Activity },
-    { id: 'circuit', label: 'Visual bench', icon: CircuitBoard },
-    { id: 'failures', label: 'Debugger', icon: Bug, group:'Results' },
-    { id: 'reports', label: 'Reports', icon: FileCheck },
-  ];
-
-  const handleNavigate = (tab:string) => {
-    setActiveTab(tab);
-    setMobileNavOpen(false);
-  };
-  const repo = 'https://github.com/siuuuuurya/FirmAI';
   const missing = !isBooting && (
     (activeTab === 'analysis' && !currentAnalysis) ||
     (activeTab === 'testgen' && !selectedFirmware) ||
     (['runner','reports'].includes(activeTab) && !currentRun)
   );
   return (
-    <div className={`platform-shell ${sidebarExpanded ? '' : 'compact'} ${mobileNavOpen ? 'open' : ''}`}>
-      {mobileNavOpen && <button className="veil" aria-label="Close navigation" onClick={()=>setMobileNavOpen(false)} />}
-      <aside className="rail">
-        <button className="wordmark" onClick={()=>handleNavigate('dashboard')} aria-label="FirmAI dashboard">
-          <img src="/favicon.svg" alt=""/><span>FirmAI</span>
-        </button>
-        <nav aria-label="Workspace">
-          {navItems.map(({id,label,group,icon: Icon})=><React.Fragment key={id}>
-            {group && <h3>{group}</h3>}
-            <button title={label} aria-label={label} aria-current={activeTab===id?'page':undefined}
-              onClick={()=>handleNavigate(id)}>
-              <Icon size={18}/><span>{label}</span>
-              {id==='failures' && defectCount>0 && <b>{defectCount}</b>}
-            </button>
-          </React.Fragment>)}
-        </nav>
-        <div className="rail-end">
-          <a href={repo+'#readme'} target="_blank" rel="noreferrer" title="Documentation"><BookOpen size={17}/><span>Documentation</span></a>
-          <div title="Simulation engine"><Cpu size={19}/><span>{health?.llm_enabled ? health.llm_model : 'Deterministic'}<small>{hosted?'Virtual MCU':'Local engine'}</small></span></div>
-        </div>
-      </aside>
+    <div className="platform-shell">
+      <WorkspaceHeader active={activeTab} navigate={setActiveTab} select={handleSelectRun}
+        firmware={selectedFirmware} stats={stats} firmwares={firmwares}
+        status={health?'Online':isBooting?'Connecting':'Offline'}
+        engine={health?.llm_enabled ? health.llm_model : hosted ? 'Deterministic virtual MCU' : 'Local engine'}/>
       <div className="surface">
-        <header className="console-header">
-          <button className="desktop-menu" aria-label="Toggle sidebar" onClick={()=>setSidebarExpanded(v=>!v)}><PanelLeft size={18}/></button>
-          <button className="mobile-menu" aria-label="Open navigation" onClick={()=>setMobileNavOpen(true)}><Menu size={20}/></button>
-          <span className="trail">Workspace <ChevronRight size={14}/></span>
-          <strong>{navItems.find(n=>n.id===activeTab)?.label}</strong>
-          <span className={health?'online':'offline'}><i/>{health?'System online':isBooting?'Connecting':'Offline'}</span>
-          <a href={repo} target="_blank" rel="noreferrer" aria-label="GitHub repository"><Github size={17}/><span>GitHub</span></a>
-        </header>
         <main className="platform-workspace">
         {missing && <section className="welcome-empty">
           <Cpu size={36}/><h2>{activeTab==='analysis'||activeTab==='testgen'?'Choose firmware to analyze':'Run a simulation first'}</h2>
           <p>Open a sketch or run the cooling fan demo to explore its test results.</p>
-          <button className="primary" onClick={()=>handleNavigate('upload')}>Open firmware</button>
+          <button className="primary" onClick={()=>setActiveTab('upload')}>Open firmware</button>
           <button className="secondary" disabled={demoLoading} onClick={()=>handleRunDemo('buggy')}>{demoLoading?'Running…':'Run demo'}</button>
         </section>}
         {!missing && <>
@@ -414,8 +349,6 @@ export const App: React.FC = () => {
             stats={stats}
             firmwares={firmwares}
             loading={isBooting}
-            health={health}
-            isLoading={isLoading}
             onRunDemo={handleRunDemo}
             onNavigateTab={setActiveTab}
             onSelectRun={handleSelectRun}
@@ -427,14 +360,6 @@ export const App: React.FC = () => {
           <FirmwareUpload
             firmwares={firmwares}
             onUploadText={handleUploadText}
-            onUploadFile={handleUploadFile}
-            onSelectFirmware={fw => {
-              setSelectedFirmware(fw);
-              setCurrentRun(null); setCurrentSuite(null); setCurrentAnalysis(null);
-              api.getFirmwareAnalyses(fw.id).then(a => {
-                if (a.length > 0) setCurrentAnalysis(a[0]);
-              });
-            }}
             onDeleteFirmware={handleDeleteFirmware}
             onAnalyze={handleAnalyze}
             selectedFirmwareId={selectedFirmware?.id}
@@ -464,10 +389,9 @@ export const App: React.FC = () => {
 
         {activeTab === 'runner' && (
           <ExecutionRunner
+            key={currentRun?.id + (focusResult || '')} initialResult={focusResult}
             currentRun={currentRun}
-            currentSuite={currentSuite}
-            firmware={selectedFirmware}
-            analysis={currentAnalysis}
+            onBench={()=>setActiveTab('circuit')}
             onNavigateToFailures={() => setActiveTab('failures')}
             onRerun={() => currentSuite && handleRunSuite(currentSuite.id)}
             isRunning={isLoading || demoLoading}
