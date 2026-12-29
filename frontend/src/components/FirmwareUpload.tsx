@@ -1,3 +1,4 @@
+import { hosted } from '../api';
 import React, { useState } from 'react';
 import {
   Code,
@@ -35,13 +36,16 @@ export const FirmwareUpload: React.FC<FirmwareUploadProps> = ({
   onAnalyze,
   selectedFirmwareId,
 }) => {
-  const [filename, setFilename] = useState(SAMPLE_BUGGY_FILENAME);
-  const [code, setCode] = useState(SAMPLE_BUGGY_SOURCE);
+  const selected = firmwares.find(f => f.id === selectedFirmwareId && f.source_code);
+  const [filename, setFilename] = useState(selected?.filename || SAMPLE_BUGGY_FILENAME);
+  const [code, setCode] = useState(selected?.source_code || SAMPLE_BUGGY_SOURCE);
   const [isUploading, setIsUploading] = useState(false);
+  const [error, setError] = useState('');
   const [dragOver, setDragOver] = useState(false);
 
   const handleSaveAndAnalyze = async () => {
     if (!code.trim()) return;
+    setError('');
     setIsUploading(true);
     try {
       const fw = await onUploadText({
@@ -51,6 +55,8 @@ export const FirmwareUpload: React.FC<FirmwareUploadProps> = ({
       });
       onSelectFirmware(fw);
       await onAnalyze(fw.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to analyze firmware');
     } finally {
       setIsUploading(false);
     }
@@ -91,25 +97,25 @@ export const FirmwareUpload: React.FC<FirmwareUploadProps> = ({
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <span className="text-xs font-mono font-bold uppercase tracking-widest text-sky-400">Step 1 of 7: Sequence Demonstration</span>
+          <span className="text-xs font-mono font-bold uppercase tracking-widest text-sky-400">Source editor</span>
           <h2 className="text-2xl font-extrabold text-white flex items-center gap-2">
             <FileCode className="w-6 h-6 text-sky-400" />
-            Provide Embedded Firmware to System
+            Firmware workspace
           </h2>
           <p className="text-slate-400 text-sm">
-            Ingest embedded C/C++ firmware (.ino / .cpp) for autonomous AST analysis, test synthesis, and hardware simulation.
+            {hosted ? 'Sketches are sent to the simulator for processing. This tab keeps your history. Use the local runner for private code or full C++ support.' : 'Select a preset or provide an Arduino sketch to analyze its pins, logic and thresholds.'}
           </p>
         </div>
       </div>
 
       {/* Preset Firmware Selectors */}
       <div className="bg-slate-900/90 border border-slate-800 p-4 rounded-xl space-y-2">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
           <span className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-            Benchmark Firmware Presets (1-Click Load & Run)
+            Example sketches
           </span>
-          <span className="text-[11px] text-slate-500 font-mono">Select preset to populate or auto-analyze</span>
+          <span className="text-[11px] text-slate-500 font-mono">Select to edit</span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
           {FIRMWARE_PRESETS.map(preset => {
@@ -126,13 +132,13 @@ export const FirmwareUpload: React.FC<FirmwareUploadProps> = ({
                     : 'border-slate-800 bg-slate-950/60 hover:border-slate-700 hover:bg-slate-800/50'
                 }`}
               >
-                <div className="flex items-center justify-between mb-1">
+                <div className="flex flex-wrap gap-2 items-center justify-between mb-1">
                   <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded font-mono ${
                     isBuggy ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                   }`}>
                     {isBuggy ? 'DEFECTS PLANTED' : 'GOLDEN REF'}
                   </span>
-                  <span className="text-[10px] text-slate-500 font-mono">{preset.filename}</span>
+                  <span className="text-[10px] text-slate-400 font-mono truncate">{preset.filename}</span>
                 </div>
                 <div className="text-xs font-bold text-slate-200 line-clamp-1">{preset.name}</div>
                 <p className="text-[11px] text-slate-400 mt-1 line-clamp-2 leading-relaxed">{preset.description}</p>
@@ -142,18 +148,18 @@ export const FirmwareUpload: React.FC<FirmwareUploadProps> = ({
         </div>
       </div>
 
-      {/* Editor & Dropzone Grid */}
+      {error && <p role="alert" className="text-rose-300">{error}</p>}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Main Code Editor */}
         <div className="lg:col-span-2 glass-panel p-6 rounded-2xl border border-slate-800 space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold text-slate-400 uppercase">Filename:</span>
               <input
                 type="text"
                 value={filename}
                 onChange={e => setFilename(e.target.value)}
-                className="bg-slate-900 border border-slate-700 text-xs font-mono font-semibold px-3 py-1.5 rounded-lg text-slate-200 focus:outline-none focus:border-sky-500 w-64"
+                className="bg-slate-900 border border-slate-700 text-xs font-mono font-semibold px-3 py-1.5 rounded-lg text-slate-200 focus:outline-none focus:border-sky-500 w-48"
                 placeholder="firmware.ino"
               />
             </div>
@@ -164,7 +170,7 @@ export const FirmwareUpload: React.FC<FirmwareUploadProps> = ({
               className="flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-bold text-xs shadow-md shadow-sky-500/20 transition-all disabled:opacity-50"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
-              {isUploading ? 'Analyzing...' : 'Ingest & Run AST Analysis'}
+              {isUploading ? 'Analyzing...' : 'Analyze firmware'}
             </button>
           </div>
 
@@ -244,7 +250,7 @@ export const FirmwareUpload: React.FC<FirmwareUploadProps> = ({
                   >
                     <div
                       className="cursor-pointer truncate flex-1"
-                      onClick={() => onSelectFirmware(fw)}
+                      onClick={() => { onSelectFirmware(fw); setFilename(fw.filename); if (fw.source_code) setCode(fw.source_code); }}
                     >
                       <div className="font-mono font-bold truncate">{fw.filename}</div>
                       <div className="text-[10px] text-slate-500 mt-0.5">

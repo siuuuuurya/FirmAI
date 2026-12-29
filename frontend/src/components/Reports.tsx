@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Activity,
   Bot,
@@ -11,7 +11,7 @@ import {
   Terminal,
   XCircle,
 } from 'lucide-react';
-import { api } from '../api';
+import { api, hosted } from '../api';
 import type { TestRun } from '../types';
 
 interface ReportsProps {
@@ -20,6 +20,15 @@ interface ReportsProps {
 
 export const Reports: React.FC<ReportsProps> = ({ currentRun }) => {
   const [selectedResultId, setSelectedResultId] = useState<string | null>(null);
+
+  const [htmlUrl, setHtmlUrl] = useState('');
+  useEffect(() => {
+    if (!currentRun) return;
+    if (!hosted) { setHtmlUrl(api.getReportHtmlUrl(currentRun.id)); return; }
+    const url = URL.createObjectURL(new Blob([renderAudit(currentRun)], { type: 'text/html' }));
+    setHtmlUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [currentRun]);
 
   if (!currentRun) {
     return (
@@ -41,7 +50,7 @@ export const Reports: React.FC<ReportsProps> = ({ currentRun }) => {
     );
   }
 
-  const htmlUrl = api.getReportHtmlUrl(currentRun.id);
+
   const failed = currentRun.failed + currentRun.errored;
   const generatedAt = new Date(currentRun.finished_at || currentRun.created_at).toLocaleString();
   const selectedResult = currentRun.results.find(result => result.id === selectedResultId) || currentRun.results[0];
@@ -50,7 +59,7 @@ export const Reports: React.FC<ReportsProps> = ({ currentRun }) => {
 
   const reportMetrics = [
     { label: 'Pass Rate', value: `${currentRun.pass_rate}%`, meta: `${currentRun.passed} passed / ${failed} flagged` },
-    { label: 'Assertions', value: currentRun.total, meta: `${currentRun.results.length} result records` },
+    { label: 'Assertions', value: currentRun.results.reduce((total, r) => total + r.assertions.length, 0), meta: `${currentRun.results.length} result records` },
     { label: 'Duration', value: `${currentRun.duration_ms}ms`, meta: currentRun.simulator_backend },
     { label: 'Defects', value: failed, meta: currentRun.pass_rate === 100 ? 'No open failures' : 'Requires review' },
   ];
@@ -90,6 +99,13 @@ export const Reports: React.FC<ReportsProps> = ({ currentRun }) => {
             <Download className="w-3.5 h-3.5" />
             Download HTML Report
           </a>
+          <button className="secondary" onClick={() => {
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(new Blob([JSON.stringify(currentRun, null, 2)], {type:'application/json'}));
+            link.download = `firmware_audit_${currentRun.id.slice(0,8)}.json`;
+            link.click();
+            window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+          }}><Download size={14}/>Download JSON</button>
         </div>
       </section>
 
@@ -307,3 +323,15 @@ export const Reports: React.FC<ReportsProps> = ({ currentRun }) => {
     </div>
   );
 };
+
+function renderAudit(run:TestRun) {
+  const escape = (text:string) => text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  return `<!doctype html><meta charset="utf-8"><title>FirmAI audit</title>
+    <style>body{font:16px/1.6 sans-serif;max-width:860px;margin:4rem auto;padding:0 5%}h2{border-top:1px solid #ccc;padding-top:1em}pre{background:#eee;padding:16px;white-space:pre-wrap;overflow-wrap:anywhere}section{break-inside:avoid}</style>
+    <h1>FirmAI · ${escape(run.firmware_filename)}</h1>
+    <p>${run.passed} of ${run.total} tests passed · ${run.pass_rate}% · ${escape(run.execution_mode)} · ${run.created_at}</p>
+    ${run.results.map(r=>`<section><h2>${r.status} · ${escape(r.name)}</h2>
+    <p>${escape(r.rationale)}</p>${r.assertions.map(a=>`<div>${a.outcome} · ${escape(a.message)}</div>`).join('')}
+    <pre>${escape(r.serial_log)}</pre>
+    ${r.failure_analysis ? `<p>${escape(r.failure_analysis.root_cause)}</p><pre>${escape(r.failure_analysis.fix_diff)}</pre>` : ''}</section>`).join('')}`;
+}

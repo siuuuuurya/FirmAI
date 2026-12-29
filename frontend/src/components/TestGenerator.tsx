@@ -16,6 +16,7 @@ import {
 import type { Firmware, TestCase, TestSuite } from '../types';
 
 interface TestGeneratorProps {
+  llmAvailable: boolean;
   suite: TestSuite | null;
   firmware: Firmware | null;
   onGenerate: (params: { max_tests: number; focus: string; use_llm: boolean }) => Promise<void>;
@@ -25,6 +26,7 @@ interface TestGeneratorProps {
 }
 
 export const TestGenerator: React.FC<TestGeneratorProps> = ({
+  llmAvailable,
   suite,
   firmware,
   onGenerate,
@@ -33,7 +35,7 @@ export const TestGenerator: React.FC<TestGeneratorProps> = ({
   isRunning,
 }) => {
   const [maxTests, setMaxTests] = useState(8);
-  const [useLLM, setUseLLM] = useState(true);
+  const [useLLM, setUseLLM] = useState(llmAvailable);
   const [focus, setFocus] = useState('');
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
 
@@ -51,7 +53,7 @@ export const TestGenerator: React.FC<TestGeneratorProps> = ({
           <div>
             <h2 className="text-xl font-bold text-white flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-sky-400" />
-              Autonomous Test Suite Synthesis
+              Generate test scenarios
             </h2>
             <p className="text-slate-400 text-xs mt-1">
               Targeting <span className="font-mono font-bold text-slate-200">{firmware?.filename || 'Loaded Firmware'}</span>
@@ -94,7 +96,7 @@ export const TestGenerator: React.FC<TestGeneratorProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-slate-800/80 text-xs">
           <div>
             <label className="block font-semibold text-slate-300 mb-1.5">
-              Test Count: <span className="font-mono text-sky-400 font-bold">{maxTests}</span>
+              Test limit <span className="font-mono text-sky-400 font-bold">{maxTests}</span>
             </label>
             <input
               type="range"
@@ -111,12 +113,12 @@ export const TestGenerator: React.FC<TestGeneratorProps> = ({
             <div className="flex rounded-lg bg-slate-900 p-1 border border-slate-800">
               <button
                 type="button"
-                onClick={() => setUseLLM(true)}
+                disabled={!llmAvailable} title={llmAvailable ? "Use AI" : "Requires a configured local model"} onClick={() => setUseLLM(true)}
                 className={`flex-1 py-1 rounded font-semibold text-center transition-all ${
                   useLLM ? 'bg-sky-500 text-white' : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                AI Reasoning (LLM)
+                {llmAvailable ? 'AI reasoning' : 'AI offline'}
               </button>
               <button
                 type="button"
@@ -136,7 +138,7 @@ export const TestGenerator: React.FC<TestGeneratorProps> = ({
               type="text"
               value={focus}
               onChange={e => setFocus(e.target.value)}
-              placeholder="e.g. boundary, hysteresis, safety"
+              disabled={!useLLM} placeholder={useLLM ? "e.g. boundary, safety" : "Automatic coverage"}
               className="w-full bg-slate-900 border border-slate-800 text-slate-200 rounded-lg px-3 py-1.5 focus:outline-none focus:border-sky-500"
             />
           </div>

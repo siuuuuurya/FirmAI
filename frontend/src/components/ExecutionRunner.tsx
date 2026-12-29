@@ -65,7 +65,7 @@ export const ExecutionRunner: React.FC<ExecutionRunnerProps> = ({
   }
 
   const selectedResult =
-    currentRun.results.find(r => r.id === selectedResultId) || currentRun.results[0];
+    currentRun.results.find(r => r.id === selectedResultId) || currentRun.results.find(r=>r.status!=='PASS') || currentRun.results[0];
 
   const hasFailures = currentRun.failed > 0 || currentRun.errored > 0;
 
@@ -74,7 +74,7 @@ export const ExecutionRunner: React.FC<ExecutionRunnerProps> = ({
       {/* Execution Summary Banner */}
       <div className="glass-panel p-6 rounded-2xl border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div className="space-y-2">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span
               className={`px-3 py-1 rounded-full text-xs font-bold border ${
                 currentRun.pass_rate === 100
@@ -90,7 +90,7 @@ export const ExecutionRunner: React.FC<ExecutionRunnerProps> = ({
           </div>
 
           <h2 className="text-2xl font-extrabold text-white">
-            Simulation Results for <span className="text-sky-400 font-mono">{currentRun.firmware_filename || 'firmware.ino'}</span>
+            Results for <span className="text-sky-400 font-mono">{currentRun.firmware_filename || 'firmware.ino'}</span>
           </h2>
           <p className="text-xs text-slate-300">
             {currentRun.passed} Passed, {currentRun.failed} Failed, {currentRun.errored} Errored across {currentRun.total} test cases in {currentRun.duration_ms}ms.
@@ -130,7 +130,7 @@ export const ExecutionRunner: React.FC<ExecutionRunnerProps> = ({
               className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-indigo-600 hover:from-rose-400 hover:to-indigo-500 text-white font-bold text-xs shadow-lg shadow-rose-500/20 transition-all"
             >
               <Bot className="w-4 h-4" />
-              Inspect AI Causes
+              Inspect failures
               <ArrowRight className="w-4 h-4" />
             </button>
           )}
@@ -204,7 +204,7 @@ export const ExecutionRunner: React.FC<ExecutionRunnerProps> = ({
             <div className="glass-panel p-6 rounded-2xl border border-slate-800 space-y-4">
               <div className="flex items-start justify-between">
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono font-bold text-sm text-sky-400">{selectedResult.test_id}</span>
                     <span
                       className={`px-2 py-0.5 rounded text-xs font-bold ${

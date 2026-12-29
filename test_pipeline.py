@@ -15,7 +15,7 @@ from app.reports.reporter import ReportGenerator
 from app.simulator.evaluator import TestEvaluator
 from app.simulator.local_simulator import LocalDeterministicSimulator
 from app.simulator.manager import SimulatorManager
-from app.test_generator.generator import TestGenerator
+from app.test_generator.generator import TestGenerator as SuiteGenerator
 
 
 @pytest.fixture
@@ -44,7 +44,7 @@ async def test_static_analysis(buggy_firmware_source):
 @pytest.mark.asyncio
 async def test_test_generation(buggy_firmware_source):
     analysis = analyze_source(buggy_firmware_source, "temperature_controller_buggy.ino")
-    generator = TestGenerator()
+    generator = SuiteGenerator()
     suite = await generator.generate(
         source=buggy_firmware_source,
         analysis=analysis,

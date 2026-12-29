@@ -1,5 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="12" fill="#000000"/>
-  <rect x="5" y="5" width="54" height="54" rx="9" fill="none" stroke="#ffffff" stroke-width="3"/>
-  <text x="32" y="39" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="24" font-weight="700" fill="#ffffff">FA</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 38 38"><path fill="#ff713c" d="M10 4h27l-5 8H5zm-2 11h22l-5 8H3zm-2 11h12l-5 8H1z"/></svg>

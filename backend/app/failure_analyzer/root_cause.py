@@ -119,10 +119,34 @@ class AIFailureAnalyzer:
         fail_msgs = " ".join(f"{f.get('target', '')} {f.get('message', '')}" for f in failed).lower()
         evidence: list[str] = [f"Assertion failure: {f.get('message', '')}" for f in failed]
 
+        # Only locate executable conditions. Comments often describe a planted defect.
+        from app.analyzers.firmware_analyzer import strip_comments_and_strings
+        code = strip_comments_and_strings(source_code).splitlines()
+        code.extend([""] * (len(lines) - len(code)))
+        for idx, condition in enumerate(code):
+            if "err_led_pin" in fail_msgs and re.search(r"if\s*\(\s*adc\s*==\s*0\s*\)", condition):
+                fix = "if (adc <= 0 || adc >= 1023) {"
+                reason = "The sensor guard checks the shorted rail but misses an open circuit at ADC 1023."
+            elif "fan" in fail_msgs and re.search(r"if\s*\(\s*tempC\s*>\s*THRESHOLD_C\s*\)", condition):
+                fix = "if (tempC >= THRESHOLD_C) {"
+                reason = "The strict comparison leaves the fan off at the specified activation temperature."
+            else:
+                continue
+            original = lines[idx]
+            replacement = original[:len(original) - len(original.lstrip())] + fix
+            return FailureAnalysisResult(
+                root_cause=reason, explanation=f"Line {idx + 1}. {failed[0]['message']}",
+                category="boundary-error", severity="high", confidence=0.95,
+                suspect_lines=[idx + 1], code_snippet=original.strip(), suggested_fix=fix,
+                fix_diff=self._make_diff(filename, lines, idx, [replacement]), evidence=evidence,
+                engine="heuristic:boundary-inspector", model="deterministic-rule-v1",
+                duration_ms=round((time.perf_counter() - t0) * 1000, 2),
+            )
+
         # Case 1: Critical Alarm Boundary Bug (spec says >= 45.0, code uses > TEMP_CRITICAL_C or > 45)
         if "alarm" in fail_msgs or "critical" in test_id.lower() or "critical" in test_name.lower():
             for idx, line in enumerate(lines):
-                if "TEMP_CRITICAL" in line and ">" in line and ">=" not in line:
+                if re.search(r"if\s*\(temperature\s*>\s*TEMP_CRITICAL", code[idx]):
                     line_no = idx + 1
                     old_snip = line
                     new_snip = line.replace(">", ">=")
@@ -149,9 +173,9 @@ class AIFailureAnalyzer:
                     )
 
         # Case 2: Fan Threshold / Constant Bug (spec says > 30.0, code uses >= 35.0)
-        if "fan" in fail_msgs and ("35" in source_code or "threshold" in fail_msgs or "boundary" in test_id.lower() or "temp" in fail_msgs):
+        if "fan" in fail_msgs and "heater" not in fail_msgs:
             for idx, line in enumerate(lines):
-                if ("35" in line or "TEMP_THRESHOLD" in line) and ("if" in line or "else if" in line):
+                if re.search(r"if\s*\(temperature\s*>=\s*35\b", code[idx]):
                     line_no = idx + 1
                     old_snip = line
                     new_snip = re.sub(r">=\s*35(?:\.0)?", "> TEMP_THRESHOLD_C", line)
@@ -182,20 +206,19 @@ class AIFailureAnalyzer:
         # Case 3: Mutual Exclusion Violation / Missing State Cleanup
         if "never_both" in fail_msgs or "simultaneous" in fail_msgs or ("fan" in fail_msgs and "heater" in fail_msgs) or "safety" in test_name.lower():
             for idx, line in enumerate(lines):
-                if "STATE_HEATING" in line:
+                if re.search(r"=\s*STATE_HEATING\s*;", code[idx]):
                     # Look for missing fanOn = false in heating branch
                     line_no = idx + 1
                     # Inspect next 4 lines
-                    heating_block = lines[idx : idx + 5]
+                    heating_block = code[idx : idx + 5]
                     has_fan_clear = any("fanOn" in l and "false" in l for l in heating_block)
                     if not has_fan_clear:
-                        old_snip = "\n".join(heating_block[:3])
+                        old_snip = line
                         replacement = [
                             lines[idx],
                             "    fanOn = false;",
-                            "    heaterOn = true;",
                         ]
-                        diff = self._make_diff(filename, lines, idx, replacement, span=len(heating_block[:3]))
+                        diff = self._make_diff(filename, lines, idx, replacement, span=1)
                         evidence.append("Safety violation: FAN_PIN and HEATER_PIN were simultaneously active (HIGH).")
                         return FailureAnalysisResult(
                             root_cause="Missing fan state reset in STATE_HEATING branch and lack of mutual exclusion guard.",
@@ -208,7 +231,7 @@ class AIFailureAnalyzer:
                             category="safety-violation",
                             severity="critical",
                             confidence=0.98,
-                            suspect_lines=[line_no, line_no + 1],
+                            suspect_lines=[line_no],
                             code_snippet=old_snip,
                             suggested_fix="\n".join(replacement),
                             fix_diff=diff,
@@ -222,7 +245,7 @@ class AIFailureAnalyzer:
         target_sym = (failed[0].get("target", "") if failed else "").split("+")[0].strip()
         matching_line_idx = 0
         for idx, line in enumerate(lines):
-            if target_sym and target_sym.lower() in line.lower():
+            if target_sym and target_sym.lower() in code[idx].lower():
                 matching_line_idx = idx
                 break
 
@@ -240,7 +263,7 @@ class AIFailureAnalyzer:
             suspect_lines=[line_no],
             code_snippet=snippet,
             suggested_fix=f"// Verify and adjust logic at line {line_no}:\n{snippet}",
-            fix_diff=f"--- a/{filename}\n+++ b/{filename}\n@@ -{line_no},1 +{line_no},1 @@\n-{snippet}\n+/* Verified logic */ {snippet}",
+            fix_diff="",
             evidence=evidence or ["Simulation state differed from specification contract."],
             engine="heuristic:generic-matcher",
             model="deterministic-rule-v1",

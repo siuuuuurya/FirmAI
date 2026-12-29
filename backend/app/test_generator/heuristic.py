@@ -432,7 +432,26 @@ class HeuristicTestGenerator:
         """Out-of-range sensor plausibility handling."""
         _, max_valid = self._pick(named, r"max_valid|maxvalid")
         if max_valid is None:
-            return []
+            indicator = next((o for o in outputs if "ERR" in o["name"].upper()), None)
+            requirement = _find_requirement(reqs, "sensor")
+            if not indicator or not requirement or (ch.get("transfer_function") or {}).get("form") != "beta":
+                return []
+            return [
+                {
+                    "test_id": nid(), "name": f"Sensor {fault} — ADC {raw}",
+                    "description": f"Drive {ch['name']} to the {fault} rail and inspect the error LED.",
+                    "category": "fault-injection", "priority": "critical",
+                    "requirement": f"{requirement['id']}: {requirement['text']}",
+                    "rationale": "A thermistor at either ADC rail cannot report a valid temperature.",
+                    "derived_from": [f"requirement:{requirement['id']}", "technique:fault-injection"],
+                    "stimulus": self._stim(dict(ch, unit="counts"), [(-1, raw)], ticks=4),
+                    "expectations": [{
+                        "id": "E1", "kind": "pin_digital", "target": indicator["name"],
+                        "operator": "equals", "value": 1, "at_tick": 3,
+                        "description": f"Error LED on at ADC {raw}",
+                    }],
+                } for fault, raw in [("open circuit", 1023), ("short circuit", 0)]
+            ]
         req = _find_requirement(reqs, "range") or {
             "id": "R6",
             "text": "An out-of-range sensor reading shall be rejected as a fault.",

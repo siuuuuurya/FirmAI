@@ -19,7 +19,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 BACKEND_DIR = Path(__file__).resolve().parents[2]          # backend/
 APP_DIR = BACKEND_DIR / "app"                              # backend/app/
 REPO_DIR = BACKEND_DIR.parent                              # repo root
-DATA_DIR = BACKEND_DIR / "data"
+DATA_DIR = Path("/tmp/firmai") if os.getenv("VERCEL") else BACKEND_DIR / "data"
 UPLOAD_DIR = DATA_DIR / "uploads"
 WORKSPACE_DIR = DATA_DIR / "workspaces"
 REPORT_DIR = DATA_DIR / "reports"

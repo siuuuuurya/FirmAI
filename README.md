@@ -1,109 +1,70 @@
-# 🛡️ FirmAI: Autonomous Embedded Firmware Testing Agent
+# FirmAI
 
-[![Hackathon Track](https://img.shields.io/badge/Hackathon-Autonomous%20Firmware%20Testing-blue.svg)](https://wokwi.com)
-[![Python Engine](https://img.shields.io/badge/Python-3.11%2B-brightgreen.svg)](https://python.org)
-[![LLM Reasoning](https://img.shields.io/badge/LLM-Google%20Gemini%202.5%20Flash-orange.svg)](https://ai.google.dev)
-[![Virtual Hardware](https://img.shields.io/badge/Simulator-Wokwi%20CLI%20%2B%20Virtual%20HAL-purple.svg)](https://wokwi.com)
-[![Tests](https://img.shields.io/badge/pytest-6%2F6%20passing-success.svg)](#automated-testing)
+[Open the live firmware test bench](https://firmai-tau.vercel.app) · [Browse the example sketches](backend/app/firmware/examples)
 
-An autonomous AI testing agent that reads embedded C/C++, Arduino `.ino`, and ESP32 firmware, autonomously synthesizes meaningful boundary, nominal, and fault-injection test scenarios, executes them in a virtual hardware environment (Wokwi CLI & Virtual Hardware Interpreter), observes live UART telemetry & GPIO pin transitions, and diagnoses bugs down to the exact offending lines of code with automated fixes.
+FirmAI tests embedded control logic against simulated sensor readings. It extracts pin assignments and thresholds, generates boundary and fault cases, and compares the resulting GPIO states and serial output with expected behavior.
 
----
+## Try the demo
 
-## 🚀 Hackathon Evaluation Rubric Compliance
+1. Select **Run demo** to test the cooling fan. Look for the failure at exactly 30 °C and the missed open circuit at ADC 1023.
+2. Select **Inspect failures** to see each assertion, the suspect source line and a proposed change.
+3. Choose **Test patched copy**. FirmAI creates a separate sketch, regenerates the checks and shows the new results. The original run remains in the dashboard.
+4. Open **Visual bench** to replay captured output or **Reports** to download an HTML audit or JSON results.
 
-| Rubric Category | How FirmAI Solves It |
-| :--- | :--- |
-| **Firmware Understanding** | AST & lexical parsing analyzes I/O pin mappings, threshold constants, FSM states, and extracted spec requirements (`R1`, `R2`...). Supports Arduino `.ino`, C/C++, and ESP32. |
-| **Test Generation** | Synthesizes comprehensive suites without human test writing: nominal points, boundary values (e.g. exactly 30.0°C), fault injection (sensor disconnected `ADC=0`, open circuit `ADC=1023`), and invalid readings. |
-| **Edge Cases** | Automatically targets boundary values ($T - \epsilon$, $T$, $T + \epsilon$), sensor brownouts, pull-up/pull-down disconnects, and state transitions. |
-| **Simulation** | Real virtual hardware execution using **Wokwi CLI** (with scenario YAMLs) and deterministic hardware cycle emulation capturing UART stdout and GPIO waveform states. |
-| **Failure Detection** | Compares live observed UART telemetry and pin states against expected behavior; autonomously detects behavioral defects. |
-| **Analysis** | Dual-phase LLM Judge pinpointing exact root cause, offending code lines (e.g., `line 34: tempC > THRESHOLD_C` vs `>=`), and suggested diff patches. |
-| **Automation** | **Zero manual intervention required.** One CLI command or one click in the web UI executes the entire pipeline end-to-end. |
-| **User Experience** | Both a sleek CLI runner with rich ANSI color progress, and a modern glassmorphism React Web Dashboard with live MCU animations, oscilloscope, and instant audit reports. |
+The dashboard starts with four example runs. These are the expected results with the complete deterministic suites.
 
----
+| Sketch | Passing checks | What the suite catches |
+| --- | ---: | --- |
+| fan_buggy.ino | 4 / 6 | Incorrect threshold comparison and missing open-circuit detection |
+| fan_fixed.ino | 6 / 6 | Reference fan controller |
+| temperature_controller_buggy.ino | 6 / 9 | Delayed cooling, late alarm and simultaneous heating and cooling |
+| temperature_controller.ino | 9 / 9 | Reference temperature controller |
 
-## 🏛️ The Orchestrator Architecture (Python + LLM API + Wokwi CLI)
+## Hosted and local execution
 
-FirmAI implements the decoupled **Architect & Judge** pipeline:
+The Vercel deployment uses a stateless Python function in [api/bench.py](api/bench.py). It parses the sketch with pycparser and runs a bounded Arduino subset. It supports the sample controllers, simple functions, comparisons, arithmetic, conditionals, pin reads and writes, and serial output. It does not compile uploads, call an LLM or run Wokwi. General C++, external libraries and arbitrary loops require a different execution environment.
 
-```mermaid
-graph TD
-    A["Raw Firmware (.ino / .cpp / ESP32)"] --> B["Phase 1: Architect (LLM Reasoning)"]
-    B --> C["diagram.json (Wokwi Virtual Hardware Config)"]
-    B --> D["test_plan.json (Nominal, Boundary, Fault Injection)"]
-    C --> E["Phase 2: Execution Loop (Wokwi CLI / Hardware Simulator)"]
-    D --> E
-    E --> F["Live UART / Serial Stdout & GPIO Pin States"]
-    F --> G["Phase 3: Judge Phase (LLM Verification)"]
-    D --> G
-    G --> H["Phase 4: Output Generation"]
-    H --> I["TEST_REPORT.md (Markdown Audit Report)"]
-    H --> J["diagram.json (Paste directly into Wokwi Web Simulator)"]
-    H --> K["Interactive HTML / JSON Reports"]
-```
+The generator is designed for thermal controllers with named thresholds, sensor inputs, identifiable outputs and numbered requirements in comments. Review the generated expectations before relying on a result. The interactive playground is a simplified fan model. Replay shows the recorded test output.
 
-1. **Step 1: Architect Phase (LLM Analysis & Generation)**
-   - Analyzes source code and produces:
-     * `diagram.json`: Standard Wokwi virtual hardware specification (Arduino Uno / ESP32, sensors, LEDs, resistors, pin wiring).
-     * `test_plan.json`: Edge-case test matrix (nominal, boundary, fault-injection).
-2. **Step 2: Execution Loop (Python + Wokwi CLI)**
-   - Deploys `diagram.json` and firmware to an execution sandbox.
-   - Executes across test plan vectors, capturing raw Serial stdout and GPIO pin transitions.
-3. **Step 3: Judge Phase (LLM Evaluation)**
-   - Feeds raw Serial output back into the Judge prompt: *"Here is what was expected, and here is the actual Serial log. Did it pass or fail? Why?"*
-   - Detects specification discrepancies and pinpoints suspect code lines.
-4. **Step 4: Output Generation**
-   - Synthesizes formatted Markdown Automated Test Report (`TEST_REPORT.md`) and exports `diagram.json` for [Wokwi Web Simulator](https://wokwi.com).
+**Privacy** — The hosted service receives sketch source for processing. Requests are limited to 24,000 bytes of source. The browser retains up to 24 recent entries in tab storage. Use the local workflow with external AI disabled for private firmware.
 
----
+## Local development
 
-## ⚡ Quick Start & Demonstration
-
-### 1. Run the Wokwi Orchestrator (CLI)
-Test the hackathon prompt's cooling fan firmware example:
+Use Python 3.12, Node 22.12 or newer, npm and a C++17 compiler. The native simulator executes compiled code on your machine. Only run trusted sketches and keep the local API on loopback.
 
 ```bash
-# Run the 4-phase Architect & Judge loop on the buggy fan firmware
-./run_orchestrator.sh fan_buggy.ino
+python3 -m venv backend/venv
+backend/venv/bin/python -m pip install -r backend/requirements.txt
+npm ci --prefix frontend
+./run_dev.sh
+```
 
-# Run on the fixed version to verify all assertions pass
+Open the [dashboard](http://localhost:5173) or [FastAPI documentation](http://localhost:8000/docs). For optional model-assisted generation and diagnosis, configure a local environment file using [.env.sample](.env.sample). AI-enabled requests can send firmware and results to the configured provider.
+
+### Command line
+
+```bash
+./run_pipeline.sh fan_buggy.ino
+./run_orchestrator.sh fan_buggy.ino
 ./run_orchestrator.sh fan_fixed.ino
 ```
 
-Outputs produced:
-- `orchestrator_output/TEST_REPORT.md` (Executive Markdown report with defect analysis)
-- `orchestrator_output/diagram.json` (Ready to paste into Wokwi Web)
-- `orchestrator_output/test_plan.json` (Synthesized test plan)
+The pipeline runs analysis, generation, simulation, evaluation and reporting. The separate orchestrator writes a test plan, a Wokwi diagram and a Markdown report to the orchestrator output directory. See the [Wokwi template](backend/data/wokwi_template/fan_controller/README.md) for hardware simulator setup.
 
----
+### Verify changes
 
-### 2. Run the Strict 7-Step Pipeline (CLI)
 ```bash
-./run_pipeline.sh fan_buggy.ino --use-llm
+backend/venv/bin/python -m pytest -q
+npm run build --prefix frontend
 ```
 
----
+To test the hosted configuration locally, run the following commands in separate terminals from the repository root with the development servers stopped.
 
-### 3. Launch the Interactive Web Dashboard (UI)
 ```bash
-./run_dev.sh
+backend/venv/bin/python api/bench.py
+VITE_HOSTED=1 npm run dev --prefix frontend
 ```
-Open **[http://localhost:5173](http://localhost:5173)** in your browser:
-- **Tab 1 (Firmware)**: Select or upload firmware (`fan_buggy.ino`, `fan_fixed.ino`, or custom).
-- **Tab 2 (AI Analysis)**: View AST token breakdown, pin mapping, and threshold list.
-- **Tab 3 (Test Scenarios)**: Review AI-generated test vectors.
-- **Tab 4 (Simulator)**: Run the virtual suite and watch live pass/fail rates.
-- **Tab 5 (Visual Bench)**: Watch live MCU pin animations, oscilloscope waveforms, and Serial terminal.
-- **Tab 6 (AI Debugger)**: Review suspect code lines, root-cause explanations, and suggested patch diffs.
-- **Tab 7 (Reports)**: Download and view interactive HTML/JSON audit reports.
 
----
+## Deployment
 
-### 4. Run Automated Test Suite
-```bash
-./backend/venv/bin/pytest -v
-```
-All 6 automated tests pass with 100% coverage across the pipeline components.
+Import this repository at its root on Vercel. [vercel.json](vercel.json) builds the React interface and packages the Python endpoint using the root requirements file. No credentials or database are needed for this version. Keep environment files, native binaries and local test data out of deployments.

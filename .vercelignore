@@ -1,0 +1,11 @@
+.env*
+**/.env*
+**/venv
+**/__pycache__
+**/node_modules
+**/.pytest_cache
+**/*.db
+backend/data
+backend/app/static
+frontend/dist
+orchestrator_output

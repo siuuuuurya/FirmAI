@@ -258,6 +258,9 @@ export interface DashboardStats {
   open_failures: number;
   ai_analyses: number;
   recent_runs: Array<{
+    firmware_filename?: string;
+    errored?: number;
+    duration_ms?: number;
     id: string;
     firmware_id: string;
     suite_id: string;

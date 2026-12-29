@@ -1,0 +1,4 @@
+# Stateless Vercel function only
+pycparser==3.0
+pydantic-settings>=2.2,<3
+httpx>=0.27,<1

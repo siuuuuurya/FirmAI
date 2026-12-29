@@ -18,6 +18,7 @@ interface FailureInsightsProps {
   currentRun: TestRun | null;
   health: HealthStatus | null;
   isRunning: boolean;
+  onVerify?: () => void;
   onRunDebugDemo: () => void;
   onAnalyzeCurrentFailures: () => void;
   onNavigateToReports: () => void;
@@ -27,6 +28,7 @@ export const FailureInsights: React.FC<FailureInsightsProps> = ({
   currentRun,
   health,
   isRunning,
+  onVerify,
   onRunDebugDemo,
   onAnalyzeCurrentFailures,
   onNavigateToReports,
@@ -42,7 +44,7 @@ export const FailureInsights: React.FC<FailureInsightsProps> = ({
   const geminiConnected = Boolean(health?.llm_enabled && health.llm_provider === 'gemini');
   const providerLabel = health?.llm_enabled
     ? `${health.llm_provider}:${health.llm_model}`
-    : 'offline heuristic fallback';
+    : 'Deterministic rules';
   const failedResults = currentRun?.results.filter(
     r => r.status === 'FAIL' || r.status === 'ERROR'
   ) ?? [];
@@ -164,7 +166,7 @@ export const FailureInsights: React.FC<FailureInsightsProps> = ({
             <Bot className="w-8 h-8 text-sky-300" />
           </div>
           <div className="space-y-2">
-            <h3 className="text-xl font-bold text-slate-100">AI Debugger Ready</h3>
+            <h3 className="text-xl font-bold text-slate-100">Debugger ready</h3>
             <p className="text-sm text-slate-400 max-w-lg mx-auto">
               Start the buggy firmware demo to create failures and generate root-cause diagnostics.
             </p>
@@ -182,7 +184,7 @@ export const FailureInsights: React.FC<FailureInsightsProps> = ({
             className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-bold shadow-lg shadow-sky-500/20 transition-all"
           >
             <Play className="w-4 h-4" />
-            {isRunning ? 'Running Debugger...' : 'Run AI Debug Demo'}
+            {isRunning ? 'Running Debugger...' : 'Run debug demo'}
           </button>
         </div>
         {chatPanel}
@@ -214,10 +216,10 @@ export const FailureInsights: React.FC<FailureInsightsProps> = ({
           </div>
 
           <h2 className="text-2xl font-extrabold text-white">
-            Root-Cause Discrepancy & Patch Analysis
+            Failure analysis
           </h2>
           <p className="text-sm text-slate-300">
-            Pinpointed source line discrepancies, observed hardware state violations, and proposed C++ patches.
+            Review failed checks, suspect lines and suggested C++ patches.
           </p>
           <div className="flex flex-wrap gap-2 text-[11px] font-mono">
             <span className={`px-2.5 py-1 rounded-full border ${geminiConnected ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/10 text-amber-300 border-amber-500/30'}`}>
@@ -227,6 +229,9 @@ export const FailureInsights: React.FC<FailureInsightsProps> = ({
         </div>
 
         <div className="flex flex-wrap gap-3 self-start md:self-auto">
+          {onVerify && <button className="primary" disabled={isRunning} onClick={onVerify}>
+            <Play size={14}/>{isRunning ? 'Verifying…' : 'Test patched copy'}
+          </button>}
           {missingAnalyses && (
             <button
               type="button"

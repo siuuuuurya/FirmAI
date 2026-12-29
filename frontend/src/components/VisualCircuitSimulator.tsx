@@ -173,7 +173,7 @@ export const VisualCircuitSimulator: React.FC<VisualCircuitSimulatorProps> = ({
 
   // Analyze sketch characteristics dynamically
   const sketchInfo = useMemo(() => {
-    const src = activeSource;
+    const src = activeSource.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
     const isBetaNtc = src.includes('BETA') || src.includes('log(1.0 / (1023.0');
     const isLinear = src.includes('TEMP_LSB_C') || src.includes('0.25');
 
@@ -237,6 +237,15 @@ export const VisualCircuitSimulator: React.FC<VisualCircuitSimulatorProps> = ({
     }
   };
 
+  // Selected test result from test suite run (when in replay mode)
+  const activeTestResult: TestResult | null = useMemo(() => {
+    if (!currentRun || currentRun.results.length === 0) return null;
+    if (selectedResultId) {
+      return currentRun.results.find(r => r.id === selectedResultId) || currentRun.results[0];
+    }
+    return currentRun.results[0];
+  }, [currentRun, selectedResultId]);
+
   // Evaluate firmware control logic for current stimulus
   const simulatedHardware = useMemo(() => {
     const { adc, voltage } = calculateAdc(temperature, faultShort, faultOpen);
@@ -292,6 +301,20 @@ export const VisualCircuitSimulator: React.FC<VisualCircuitSimulatorProps> = ({
       fanOn = false;
     }
 
+    if (mode === 'replay' && activeTestResult) {
+      const pins = activeTestResult.observed.final_pins;
+      const records = activeTestResult.observed.telemetry_records ?? [];
+      const last = records[records.length - 1];
+      fanOn = Boolean(pins?.FAN_PIN?.digital);
+      isFault = Boolean(pins?.ERR_LED_PIN?.digital ?? pins?.ALARM_LED_PIN?.digital);
+      const failed = activeTestResult.assertions.find(a => a.outcome !== 'PASS');
+      return {
+        adc, voltage, tempCalculated: Number(last?.TEMP ?? temperature), fanOn, errorLed:isFault,
+        state:last?.STATE || 'UNKNOWN', defectAlert:failed?.message ?? null,
+        fanPinState:Number(fanOn), errPinState:Number(isFault),
+      };
+    }
+
     const state = isFault ? 'ERROR' : fanOn ? 'COOLING' : 'NORMAL';
 
     return {
@@ -305,24 +328,15 @@ export const VisualCircuitSimulator: React.FC<VisualCircuitSimulatorProps> = ({
       fanPinState: fanOn ? 1 : 0,
       errPinState: isFault ? 1 : 0,
     };
-  }, [temperature, faultShort, faultOpen, sketchInfo]);
-
-  // Selected test result from test suite run (when in replay mode)
-  const activeTestResult: TestResult | null = useMemo(() => {
-    if (!currentRun || currentRun.results.length === 0) return null;
-    if (selectedResultId) {
-      return currentRun.results.find(r => r.id === selectedResultId) || currentRun.results[0];
-    }
-    return currentRun.results[0];
-  }, [currentRun, selectedResultId]);
+  }, [temperature, faultShort, faultOpen, sketchInfo, mode, activeTestResult]);
 
   // Synchronize when test result changes in Replay mode
   useEffect(() => {
     if (mode === 'replay' && activeTestResult) {
       const stim = activeTestResult.stimulus;
-      const ev = stim?.events?.[0];
+      const ev = stim?.events?.[stim.events.length - 1];
       if (ev) {
-        if (ev.unit === 'C' || ev.channel === 'temperature') {
+        if (ev.unit === 'degC' || ev.unit === 'C' || ev.channel === 'temperature') {
           setTemperature(ev.value);
           setFaultShort(false);
           setFaultOpen(false);
@@ -344,7 +358,11 @@ export const VisualCircuitSimulator: React.FC<VisualCircuitSimulatorProps> = ({
     const newLog = `TEMP=${simulatedHardware.tempCalculated} FAN=${
       simulatedHardware.fanOn ? 'ON' : 'OFF'
     } STATE=${simulatedHardware.state} [A0=${simulatedHardware.adc} | ${simulatedHardware.voltage.toFixed(2)}V]`;
-    setSerialLogs(prev => [...prev.slice(-40), newLog]);
+    if (mode === 'replay' && activeTestResult) {
+      setSerialLogs(activeTestResult.serial_log.trim().split('\n'));
+    } else {
+      setSerialLogs(prev => [...prev.slice(-40), newLog]);
+    }
 
     setWaveformHistory(prev => [
       ...prev.slice(-25),
@@ -354,11 +372,12 @@ export const VisualCircuitSimulator: React.FC<VisualCircuitSimulatorProps> = ({
         voltage: simulatedHardware.voltage,
       },
     ]);
-  }, [simulatedHardware.adc, simulatedHardware.fanOn, simulatedHardware.errorLed, simulatedHardware.state]);
+  }, [simulatedHardware.adc, simulatedHardware.fanOn, simulatedHardware.errorLed, simulatedHardware.state, mode, activeTestResult]);
 
   // Auto-scroll serial terminal
   useEffect(() => {
-    consoleEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const panel = consoleEndRef.current?.parentElement;
+    if (panel) panel.scrollTop = panel.scrollHeight;
   }, [serialLogs]);
 
   // Auto-play through test cases in replay mode
@@ -423,7 +442,7 @@ export const VisualCircuitSimulator: React.FC<VisualCircuitSimulatorProps> = ({
             Virtual Circuit Bench for <span className="text-sky-400 font-mono">{sketchInfo.filename}</span>
           </h2>
           <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
-            Real-time visual simulation of Arduino Uno Rev3, NTC thermistor transfer curve, rotating cooling fan actuator, and fault pushbuttons matching physical Wokwi / hardware behavior.
+            {mode === 'replay' ? 'Replay the final GPIO state and captured serial output for each test.' : 'Explore a simplified cooling fan model. Run the simulator to test the actual sketch.'}
           </p>
         </div>
 
@@ -432,7 +451,7 @@ export const VisualCircuitSimulator: React.FC<VisualCircuitSimulatorProps> = ({
           {/* Mode Switcher */}
           <div className="flex rounded-xl bg-slate-900/90 p-1 border border-slate-700/80">
             <button
-              onClick={() => setMode('interactive')}
+              onClick={() => { setIsPlayingSuite(false); setMode('interactive'); }}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
                 mode === 'interactive'
                   ? 'bg-sky-500 text-white shadow-md shadow-sky-500/25'
@@ -443,7 +462,7 @@ export const VisualCircuitSimulator: React.FC<VisualCircuitSimulatorProps> = ({
               Live Playground
             </button>
             <button
-              onClick={() => setMode('replay')}
+              onClick={() => { setFirmwareVariant('active'); setMode('replay'); }}
               disabled={!currentRun || currentRun.results.length === 0}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
                 mode === 'replay'
@@ -460,7 +479,7 @@ export const VisualCircuitSimulator: React.FC<VisualCircuitSimulatorProps> = ({
           <div className="flex items-center gap-2">
             <select
               value={firmwareVariant}
-              onChange={e => setFirmwareVariant(e.target.value as any)}
+              onChange={e => { setIsPlayingSuite(false); setMode('interactive'); setFirmwareVariant(e.target.value as typeof firmwareVariant); }}
               className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-mono text-sky-300 focus:outline-none focus:border-sky-500"
             >
               <option value="active">Active: {firmware?.filename || 'User Firmware'}</option>

@@ -1,0 +1,19 @@
+{
+  "framework": null,
+  "installCommand": "npm ci --prefix frontend",
+  "buildCommand": "npm run build --prefix frontend",
+  "outputDirectory": "frontend/dist",
+  "functions": {
+    "api/bench.py": {
+      "includeFiles": "backend/app/{analyzers,core,failure_analyzer,firmware/examples,llm,simulator,test_generator}/**",
+      "maxDuration": 10
+    }
+  },
+  "headers": [
+    { "source": "/(.*)", "headers": [
+      {"key":"X-Content-Type-Options","value":"nosniff"},
+      {"key":"Referrer-Policy","value":"strict-origin-when-cross-origin"},
+      {"key":"X-Frame-Options","value":"DENY"}
+    ]}
+  ]
+}

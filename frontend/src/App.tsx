@@ -2,24 +2,20 @@ import React, { useEffect, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
-  Bot,
   CheckCircle2,
   Cpu,
   FileCheck,
-  FileCode,
+  FileCode, Github, PanelLeft, ChevronRight, CircuitBoard, ScanSearch, ListChecks, Bug, BookOpen,
   LayoutDashboard,
   Menu,
-  Sparkles,
-  Tv,
-  X,
 } from 'lucide-react';
-import { api } from './api';
+import { api, hosted } from './api';
 import { AnalysisView } from './components/AnalysisView';
 import { Dashboard } from './components/Dashboard';
 import { ExecutionRunner } from './components/ExecutionRunner';
 import { FailureInsights } from './components/FailureInsights';
 import { FirmwareUpload } from './components/FirmwareUpload';
-import { LoadingScreen } from './components/LoadingScreen';
+
 import { Reports } from './components/Reports';
 import { TestGenerator } from './components/TestGenerator';
 import { VisualCircuitSimulator } from './components/VisualCircuitSimulator';
@@ -68,23 +64,31 @@ export const App: React.FC = () => {
       setFirmwares(fwList);
       if (fwList.length > 0 && !selectedFirmware) {
         setSelectedFirmware(fwList[0]);
+        if (hosted) {
+          const latest = s.recent_runs[0];
+          const id = fwList[0].id;
+          const analyses = await api.getFirmwareAnalyses(id);
+          setCurrentAnalysis(analyses[0] || null);
+          if (latest?.firmware_id === id) {
+            setCurrentRun(await api.getTestRun(latest.id));
+            setCurrentSuite(await api.getTestSuite(latest.suite_id));
+          }
+        }
       }
     } catch (err: any) {
-      console.error('Failed to load initial data:', err);
+      showToast('Could not reach the simulator. Reload to reconnect.', 'error');
     }
   };
 
+  useEffect(() => { loadInitialData().finally(() => setIsBooting(false)); }, []);
   useEffect(() => {
-    let mounted = true;
-    const minimumBoot = new Promise(resolve => window.setTimeout(resolve, 5600));
-
-    Promise.all([loadInitialData(), minimumBoot]).finally(() => {
-      if (mounted) setIsBooting(false);
-    });
-
-    return () => {
-      mounted = false;
-    };
+    window.scrollTo(0, 0);
+    setMobileNavOpen(false);
+  }, [activeTab]);
+  useEffect(() => {
+    const close = (e: KeyboardEvent) => { if (e.key === 'Escape') setMobileNavOpen(false); };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
   }, []);
 
   // Demo Runner Action
@@ -110,7 +114,7 @@ export const App: React.FC = () => {
       if (analyses.length > 0) setCurrentAnalysis(analyses[0]);
       setCurrentSuite(suite);
 
-      showToast(`Demo completed! Pass Rate: ${run.pass_rate}%.`, run.pass_rate === 100 ? 'success' : 'error');
+      showToast(`Demo complete · ${run.passed} of ${run.total} tests passed`);
       setActiveTab('runner');
       return run;
     } catch (err: any) {
@@ -130,7 +134,7 @@ export const App: React.FC = () => {
         notes: 'Built-in faulty sample for debugger demo',
       });
       setSelectedFirmware(fw);
-      setFirmwares(prev => [fw, ...prev]);
+      setFirmwares(prev => [fw, ...prev.filter(item => item.id !== fw.id)]);
 
       const analysis = await api.analyzeFirmware(fw.id, true);
       setCurrentAnalysis(analysis);
@@ -205,7 +209,7 @@ export const App: React.FC = () => {
   // Upload Handlers
   const handleUploadText = async (payload: { filename: string; source_code: string; notes?: string }) => {
     const fw = await api.uploadFirmwareText(payload);
-    setFirmwares(prev => [fw, ...prev]);
+    setFirmwares(prev => [fw, ...prev.filter(item => item.id !== fw.id)]);
     setSelectedFirmware(fw);
     showToast(`Uploaded ${fw.filename}`);
     return fw;
@@ -213,7 +217,7 @@ export const App: React.FC = () => {
 
   const handleUploadFile = async (file: File) => {
     const fw = await api.uploadFirmwareFile(file);
-    setFirmwares(prev => [fw, ...prev]);
+    setFirmwares(prev => [fw, ...prev.filter(item => item.id !== fw.id)]);
     setSelectedFirmware(fw);
     showToast(`Uploaded ${fw.filename}`);
     return fw;
@@ -224,8 +228,9 @@ export const App: React.FC = () => {
     setFirmwares(prev => prev.filter(f => f.id !== id));
     if (selectedFirmware?.id === id) {
       setSelectedFirmware(null);
-      setCurrentAnalysis(null);
+      setCurrentAnalysis(null); setCurrentSuite(null); setCurrentRun(null);
     }
+    setStats(await api.getDashboard());
     showToast('Firmware deleted.');
   };
 
@@ -235,7 +240,10 @@ export const App: React.FC = () => {
     try {
       const result = await api.analyzeFirmware(firmwareId, true);
       setCurrentAnalysis(result);
-      const fw = firmwares.find(f => f.id === firmwareId) || selectedFirmware;
+      const fw = await api.getFirmware(firmwareId);
+      setCurrentSuite(null);
+      setCurrentRun(null);
+      setStats(await api.getDashboard());
       if (fw) setSelectedFirmware(fw);
       setActiveTab('analysis');
       showToast('Static analysis completed.');
@@ -259,6 +267,8 @@ export const App: React.FC = () => {
         use_llm: params.use_llm,
       });
       setCurrentSuite(suite);
+      setCurrentRun(null);
+      setStats(await api.getDashboard());
       showToast(`Synthesized ${suite.cases.length} test scenarios.`);
     } catch (err: any) {
       showToast(err.message || 'Test generation failed', 'error');
@@ -273,6 +283,7 @@ export const App: React.FC = () => {
     try {
       const run = await api.runTestSuite({ suite_id: suiteId, auto_analyze_failures: true });
       setCurrentRun(run);
+      setCurrentSuite(await api.getTestSuite(run.suite_id));
       const s = await api.getDashboard();
       setStats(s);
       setActiveTab('runner');
@@ -288,6 +299,12 @@ export const App: React.FC = () => {
   const handleSelectRun = async (runId: string) => {
     try {
       const run = await api.getTestRun(runId);
+      const [fw, suite, analyses] = await Promise.all([
+        api.getFirmware(run.firmware_id), api.getTestSuite(run.suite_id), api.getFirmwareAnalyses(run.firmware_id)
+      ]);
+      setSelectedFirmware(fw);
+      setCurrentSuite(suite);
+      setCurrentAnalysis(analyses.find(a=>a.id===suite.analysis_id) || analyses[0] || null);
       setCurrentRun(run);
       setActiveTab('runner');
     } catch (err: any) {
@@ -295,158 +312,108 @@ export const App: React.FC = () => {
     }
   };
 
+  // Only verify edits when each suggested line still matches the tested source.
+  const patchedSketch = () => {
+    if (!hosted || !currentRun || !selectedFirmware?.source_code || currentRun.errored || !currentRun.failed) return;
+    const lines = selectedFirmware.source_code.split('\n');
+    const edits = new Map<number,string>();
+    for (const result of currentRun.results.filter(r => r.status === 'FAIL')) {
+      const fix = result.failure_analysis;
+      if (!fix?.fix_diff || fix.suspect_lines.length !== 1) return;
+      const index = fix.suspect_lines[0] - 1;
+      if (lines[index]?.trim() !== fix.code_snippet.trim()) return;
+      const indent = lines[index].match(/^\s*/)?.[0] || '';
+      edits.set(index, indent + fix.suggested_fix.trim());
+    }
+    edits.forEach((value, index) => {lines[index] = value;});
+    return lines.join('\n');
+  };
+
+  const handleVerify = async () => {
+    const source = patchedSketch();
+    if (!source || !selectedFirmware || !currentRun) return;
+    setIsLoading(true);
+    try {
+      const filename = selectedFirmware.filename.replace(/(\.[^.]+)?$/, '_patched$1');
+      const fw = await api.uploadFirmwareText({filename, source_code:source});
+      const suite = await api.generateTests({firmware_id:fw.id, max_tests:currentRun.total, use_llm:false});
+      const verified = await api.runTestSuite({suite_id:suite.id});
+      setFirmwares(await api.listFirmware());
+      setStats(await api.getDashboard());
+      await handleSelectRun(verified.id);
+      showToast(`Patched copy · ${verified.passed} of ${verified.total} checks passed`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not test the copy', 'error');
+    } finally { setIsLoading(false); }
+  };
+
   const defectCount = currentRun ? currentRun.failed + currentRun.errored : 0;
 
   const navItems = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'upload', label: '1. Ingest Firmware', icon: FileCode },
-    { id: 'analysis', label: '2. AI Analyses Firmware', icon: Cpu },
-    { id: 'testgen', label: '3. Generate Test Scenarios', icon: Sparkles },
-    { id: 'runner', label: '4. Hardware Simulator', icon: Activity },
-    { id: 'circuit', label: '5. Observe Behaviour', icon: Tv },
-    { id: 'failures', label: '6. Identify Failures', icon: Bot, badge: defectCount > 0 ? defectCount : null },
-    { id: 'reports', label: '7. Debugging Report', icon: FileCheck },
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, group:'Workspace' },
+    { id: 'upload', label: 'Firmware', icon: FileCode },
+    { id: 'analysis', label: 'Code analysis', icon: ScanSearch, group:'Testing' },
+    { id: 'testgen', label: 'Test scenarios', icon: ListChecks },
+    { id: 'runner', label: 'Simulator', icon: Activity },
+    { id: 'circuit', label: 'Visual bench', icon: CircuitBoard },
+    { id: 'failures', label: 'Debugger', icon: Bug, group:'Results' },
+    { id: 'reports', label: 'Reports', icon: FileCheck },
   ];
 
-  const projectName = selectedFirmware?.filename || currentRun?.firmware_filename || 'No Project Selected';
-
-  const statusItems = [
-    { label: 'Backend Online', active: health?.status === 'ok' || health?.status === 'healthy' || Boolean(health) },
-    { label: 'Simulator Ready', active: Boolean(health?.simulator_backend) },
-    { label: health?.llm_enabled ? 'LLM Connected' : 'Heuristic Mode', active: Boolean(health) },
-  ];
-
-  const handleNavigate = (tab: string) => {
+  const handleNavigate = (tab:string) => {
     setActiveTab(tab);
     setMobileNavOpen(false);
   };
-
-  if (isBooting) {
-    return <LoadingScreen />;
-  }
-
+  const repo = 'https://github.com/siuuuuurya/FirmAI';
+  const missing = !isBooting && (
+    (activeTab === 'analysis' && !currentAnalysis) ||
+    (activeTab === 'testgen' && !selectedFirmware) ||
+    (['runner','reports'].includes(activeTab) && !currentRun)
+  );
   return (
-    <div className="platform-shell">
-      <div className="platform-grid" aria-hidden="true" />
-      <div className="platform-background-text" aria-hidden="true">
-        <span>FIRMAI // AUTONOMOUS FIRMWARE TESTING</span>
-        <span>GPIO MAP // AST EXTRACTION // BOUNDARY ANALYSIS</span>
-        <span>VIRTUAL MCU // TEST SYNTHESIS // SIMULATION</span>
-        <span>ROOT CAUSE // PATCH DIFF // AUDIT REPORT</span>
-        <span>UPLOAD FIRMWARE // ANALYZE LOGIC // DEBUG FAILURES</span>
-        <span>DETERMINISTIC ASSERTIONS // HARDWARE TELEMETRY</span>
-      </div>
-      <header className="platform-topbar">
-        <div className="platform-brand" onClick={() => handleNavigate('dashboard')}>
-          <button
-            type="button"
-            className="platform-mobile-menu"
-            onClick={event => {
-              event.stopPropagation();
-              setMobileNavOpen(true);
-            }}
-            aria-label="Open navigation"
-          >
-            <Menu className="h-5 w-5" />
-          </button>
-          <div className="platform-logo" aria-hidden="true">
-            F
-          </div>
-          <div>
-            <div className="platform-brand-name">FirmAI</div>
-            <div className="platform-version">AUTONOMOUS FIRMWARE AGENT</div>
-          </div>
+    <div className={`platform-shell ${sidebarExpanded ? '' : 'compact'} ${mobileNavOpen ? 'open' : ''}`}>
+      {mobileNavOpen && <button className="veil" aria-label="Close navigation" onClick={()=>setMobileNavOpen(false)} />}
+      <aside className="rail">
+        <button className="wordmark" onClick={()=>handleNavigate('dashboard')} aria-label="FirmAI dashboard">
+          <img src="/favicon.svg" alt=""/><span>FirmAI</span>
+        </button>
+        <nav aria-label="Workspace">
+          {navItems.map(({id,label,group,icon: Icon})=><React.Fragment key={id}>
+            {group && <h3>{group}</h3>}
+            <button title={label} aria-label={label} aria-current={activeTab===id?'page':undefined}
+              onClick={()=>handleNavigate(id)}>
+              <Icon size={18}/><span>{label}</span>
+              {id==='failures' && defectCount>0 && <b>{defectCount}</b>}
+            </button>
+          </React.Fragment>)}
+        </nav>
+        <div className="rail-end">
+          <a href={repo+'#readme'} target="_blank" rel="noreferrer" title="Documentation"><BookOpen size={17}/><span>Documentation</span></a>
+          <div title="Simulation engine"><Cpu size={19}/><span>{health?.llm_enabled ? health.llm_model : 'Deterministic'}<small>{hosted?'Virtual MCU':'Local engine'}</small></span></div>
         </div>
-
-        <div className="platform-project" title={projectName}>
-          <span>PROJECT</span>
-          <strong>{projectName}</strong>
-        </div>
-
-        <div className="platform-status">
-          {statusItems.map(item => (
-            <span className={item.active ? 'is-active' : ''} key={item.label}>
-              <i />
-              {item.label}
-            </span>
-          ))}
-        </div>
-      </header>
-
-      <div className="platform-body">
-        <aside className={`platform-sidebar ${sidebarExpanded ? 'is-expanded' : 'is-collapsed'}`}>
-          <button
-            type="button"
-            className="platform-sidebar-toggle"
-            onClick={() => setSidebarExpanded(value => !value)}
-          >
-            {sidebarExpanded ? 'COLLAPSE' : 'OPEN'}
-          </button>
-          <nav className="platform-nav" aria-label="Primary navigation">
-            {navItems.map(item => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  type="button"
-                  key={item.id}
-                  onClick={() => handleNavigate(item.id)}
-                  className={isActive ? 'is-active' : ''}
-                  aria-current={isActive ? 'page' : undefined}
-                  title={item.label}
-                >
-                  <span className="platform-active-bar" />
-                  <Icon className="h-5 w-5" />
-                  <span className="platform-nav-label">{item.label}</span>
-                  {item.badge && <b>{item.badge}</b>}
-                </button>
-              );
-            })}
-          </nav>
-        </aside>
-
-        {mobileNavOpen && (
-          <div className="platform-drawer" role="dialog" aria-modal="true">
-            <button
-              type="button"
-              className="platform-drawer-backdrop"
-              onClick={() => setMobileNavOpen(false)}
-              aria-label="Close navigation"
-            />
-            <div className="platform-drawer-panel">
-              <div className="platform-drawer-head">
-                <span>Navigation</span>
-                <button type="button" onClick={() => setMobileNavOpen(false)} aria-label="Close navigation">
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-              <nav className="platform-nav is-mobile" aria-label="Mobile navigation">
-                {navItems.map(item => {
-                  const Icon = item.icon;
-                  const isActive = activeTab === item.id;
-                  return (
-                    <button
-                      type="button"
-                      key={item.id}
-                      onClick={() => handleNavigate(item.id)}
-                      className={isActive ? 'is-active' : ''}
-                    >
-                      <span className="platform-active-bar" />
-                      <Icon className="h-5 w-5" />
-                      <span className="platform-nav-label">{item.label}</span>
-                      {item.badge && <b>{item.badge}</b>}
-                    </button>
-                  );
-                })}
-              </nav>
-            </div>
-          </div>
-        )}
-
+      </aside>
+      <div className="surface">
+        <header className="console-header">
+          <button className="desktop-menu" aria-label="Toggle sidebar" onClick={()=>setSidebarExpanded(v=>!v)}><PanelLeft size={18}/></button>
+          <button className="mobile-menu" aria-label="Open navigation" onClick={()=>setMobileNavOpen(true)}><Menu size={20}/></button>
+          <span className="trail">Workspace <ChevronRight size={14}/></span>
+          <strong>{navItems.find(n=>n.id===activeTab)?.label}</strong>
+          <span className={health?'online':'offline'}><i/>{health?'System online':isBooting?'Connecting':'Offline'}</span>
+          <a href={repo} target="_blank" rel="noreferrer" aria-label="GitHub repository"><Github size={17}/><span>GitHub</span></a>
+        </header>
         <main className="platform-workspace">
+        {missing && <section className="welcome-empty">
+          <Cpu size={36}/><h2>{activeTab==='analysis'||activeTab==='testgen'?'Choose firmware to analyze':'Run a simulation first'}</h2>
+          <p>Open a sketch or run the cooling fan demo to explore its test results.</p>
+          <button className="primary" onClick={()=>handleNavigate('upload')}>Open firmware</button>
+          <button className="secondary" disabled={demoLoading} onClick={()=>handleRunDemo('buggy')}>{demoLoading?'Running…':'Run demo'}</button>
+        </section>}
+        {!missing && <>
         {activeTab === 'dashboard' && (
           <Dashboard
             stats={stats}
+            firmwares={firmwares}
+            loading={isBooting}
             health={health}
             isLoading={isLoading}
             onRunDemo={handleRunDemo}
@@ -463,6 +430,7 @@ export const App: React.FC = () => {
             onUploadFile={handleUploadFile}
             onSelectFirmware={fw => {
               setSelectedFirmware(fw);
+              setCurrentRun(null); setCurrentSuite(null); setCurrentAnalysis(null);
               api.getFirmwareAnalyses(fw.id).then(a => {
                 if (a.length > 0) setCurrentAnalysis(a[0]);
               });
@@ -484,6 +452,7 @@ export const App: React.FC = () => {
 
         {activeTab === 'testgen' && (
           <TestGenerator
+            llmAvailable={!!health?.llm_enabled}
             suite={currentSuite}
             firmware={selectedFirmware}
             onGenerate={handleGenerateTests}
@@ -521,6 +490,7 @@ export const App: React.FC = () => {
             currentRun={currentRun}
             health={health}
             isRunning={isLoading || demoLoading}
+            onVerify={patchedSketch() ? handleVerify : undefined}
             onRunDebugDemo={handleRunAiDebugDemo}
             onAnalyzeCurrentFailures={handleAnalyzeCurrentFailures}
             onNavigateToReports={() => setActiveTab('reports')}
@@ -528,12 +498,13 @@ export const App: React.FC = () => {
         )}
 
         {activeTab === 'reports' && <Reports currentRun={currentRun} />}
+        </>}
         </main>
       </div>
 
       {toastMessage && (
         <div
-          className={`platform-toast ${
+          role="status" onClick={()=>setToastMessage(null)} className={`platform-toast ${
             toastMessage.type === 'success'
               ? 'is-success'
               : 'is-error'

@@ -8,7 +8,9 @@ import type {
   TestSuite,
 } from './types';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api';
+import { hostedApi } from './hosted';
+const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
+export const hosted = !import.meta.env.VITE_API_BASE_URL && (import.meta.env.PROD || import.meta.env.VITE_HOSTED === '1');
 
 async function handleResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
@@ -24,7 +26,7 @@ async function handleResponse<T>(res: Response): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-export const api = {
+const localApi = {
   // System
   getHealth: () => fetch(`${API_BASE}/health`).then(r => handleResponse<HealthStatus>(r)),
   getSettings: () => fetch(`${API_BASE}/settings`).then(r => handleResponse<any>(r)),
@@ -150,3 +152,5 @@ export const api = {
       }),
     }).then(r => handleResponse<TestRun>(r)),
 };
+
+export const api = hosted ? { ...localApi, ...hostedApi } : localApi;
